@@ -1,0 +1,103 @@
+{
+  "delivery": [
+    { "phrase": "teen peti maggi", "sku": "MAGGI", "qty": 288, "flags": [] },
+    { "phrase": "umm bhaiya teen peti maggi likh do", "sku": "MAGGI", "qty": 288, "flags": [] },
+    { "phrase": "teen peti maggi do", "sku": "MAGGI", "qty": 288, "flags": ["TRAILING_DO_DROPPED"] },
+    { "phrase": "teen teen peti maggi", "sku": "MAGGI", "qty": 288, "flags": ["STUTTER"] },
+    { "phrase": "teen peti peti maggi", "sku": "MAGGI", "qty": 288, "flags": ["STUTTER"] },
+    { "phrase": "teen peti maggi nahi char peti", "sku": "MAGGI", "qty": 384, "flags": ["SELF_CORRECTED"] },
+    { "phrase": "teen peti maggi nahi nahi char", "sku": "MAGGI", "qty": 384, "flags": ["SELF_CORRECTED"] },
+    { "phrase": "maggi teen peti matlab char peti", "sku": "MAGGI", "qty": 384, "flags": ["SELF_CORRECTED"] },
+    { "phrase": "do peti nahi nahi teen peti parle", "sku": "PARLEG", "qty": 432, "flags": ["SELF_CORRECTED"] },
+    { "phrase": "paanc peti maggi", "sku": "MAGGI", "qty": 480, "flags": ["FUZZY_NUM"] },
+    { "phrase": "panch peti maggi", "sku": "MAGGI", "qty": 480, "flags": [] },
+    { "phrase": "chaar peti maggi", "sku": "MAGGI", "qty": 384, "flags": [] },
+    { "phrase": "pachaas peti maggi", "sku": "MAGGI", "qty": 4800, "flags": ["LARGE_QTY"] },
+    { "phrase": "ek sau bees packet parle", "sku": "PARLEG", "qty": 120, "flags": [] },
+    { "phrase": "dedh peti maggi", "sku": "MAGGI", "qty": 144, "flags": [] },
+    { "phrase": "sawa peti maggi", "sku": "MAGGI", "qty": 120, "flags": [] },
+    { "phrase": "paune do peti maggi", "sku": "MAGGI", "qty": 168, "flags": [] },
+    { "phrase": "saade teen peti maggi", "sku": "MAGGI", "qty": 336, "flags": [] },
+    { "phrase": "aadhi peti maggi", "sku": "MAGGI", "qty": 48, "flags": [] },
+    { "phrase": "dhai peti parle", "sku": "PARLEG", "qty": 360, "flags": [] },
+    { "phrase": "do tin tel", "sku": "OIL15T", "qty": 2, "flags": [] },
+    { "phrase": "tin tel", "sku": "OIL15T", "qty": 1, "flags": ["AMBIGUOUS_TIN", "ASSUMED_COUNT_1"] },
+    { "phrase": "tin peti maggi", "sku": "MAGGI", "qty": 288, "flags": [] },
+    { "phrase": "paanch katta atta", "sku": "ATTA10", "qty": 5, "flags": [] },
+    { "phrase": "ek bori chini", "sku": "SUGAR", "qty": 50, "flags": [] },
+    { "phrase": "dedh bori chini", "sku": "SUGAR", "qty": 75, "flags": [] },
+    { "phrase": "do quintal sugar", "sku": "SUGAR", "qty": 200, "flags": [] },
+    { "phrase": "five carton maggi", "sku": "MAGGI", "qty": 480, "flags": [] },
+    { "phrase": "do dozen parle", "sku": "PARLEG", "qty": 24, "flags": [] },
+    { "phrase": "10 peti maggi", "sku": "MAGGI", "qty": 960, "flags": [] },
+    { "phrase": "saath packet maggi", "sku": "MAGGI", "qty": 60, "flags": [] },
+    { "phrase": "दो पेटी मैगी", "sku": "MAGGI", "qty": 192, "flags": [] },
+    { "phrase": "तीन बोरी चीनी", "sku": "SUGAR", "qty": 150, "flags": [] },
+    { "phrase": "do peti maagi", "sku": "MAGGI", "qty": 192, "flags": ["FUZZY_SKU"] },
+    { "phrase": "maggi do peti aur paanch packet", "sku": "MAGGI", "qty": 197, "flags": [] },
+    { "phrase": "do peti aur paanch packet maggi", "sku": "MAGGI", "qty": 197, "flags": [] }
+  ],
+  "clarify": [
+    { "phrase": "do bori maggi", "code": "UNIT_NOT_VALID_FOR_SKU" },
+    { "phrase": "tel", "code": "AMBIGUOUS_SKU" },
+    { "phrase": "teen dabba tel", "code": "AMBIGUOUS_SKU" },
+    { "phrase": "do peti", "code": "NO_SKU" },
+    { "phrase": "maggi", "code": "NO_QTY" },
+    { "phrase": "paanch xyzzy", "code": "UNKNOWN_SKU" },
+    { "phrase": "aadhi packet maggi", "code": "FRACTIONAL_BASE_UNIT" },
+    { "phrase": "teen peti maggi char", "code": "AMBIGUOUS_TRAILING_NUMBER" },
+    { "phrase": "maggi ke saath do peti parle", "code": "AMBIGUOUS_SKU" }
+  ],
+  "damage": [
+    {
+      "phrase": "ek peti mein se paanch packet phate hue maggi",
+      "sku": "MAGGI",
+      "qty": 5,
+      "containerBase": 96,
+      "kind": "TORN",
+      "pct": 100,
+      "flags": ["PARTITIVE"]
+    },
+    {
+      "phrase": "aadhi peti maggi toot gayi",
+      "sku": "MAGGI",
+      "qty": 48,
+      "kind": "BROKEN",
+      "pct": 100,
+      "flags": []
+    },
+    {
+      "phrase": "maggi 2 peti mein se 1 peti poori kharab",
+      "sku": "MAGGI",
+      "qty": 96,
+      "containerBase": 192,
+      "kind": "OTHER",
+      "pct": 100,
+      "flags": ["PARTITIVE"]
+    },
+    {
+      "phrase": "do peti maggi leak",
+      "sku": "MAGGI",
+      "qty": 192,
+      "kind": "LEAK",
+      "pct": 100,
+      "flags": []
+    },
+    {
+      "phrase": "teen packet maggi 40 percent kharab",
+      "sku": "MAGGI",
+      "qty": 3,
+      "kind": "OTHER",
+      "pct": 40,
+      "flags": []
+    },
+    {
+      "phrase": "paanch packet maggi phate nahi nahi chhe packet",
+      "sku": "MAGGI",
+      "qty": 6,
+      "kind": "TORN",
+      "pct": 100,
+      "flags": ["SELF_CORRECTED"]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+id,category,retailer,utterance,expected_sku,expected_qty_base,expected_flags_or_clarify,notes
+U01,clean_delivery,Sharma General Store,teen peti maggi,MAGGI,288,,Clean standard peti conversion (3x96)
+U02,filler_imperative,Sharma General Store,umm bhaiya teen peti maggi likh do,MAGGI,288,,Imperative likh do ignored
+U03,trailing_do,Sharma General Store,teen peti maggi do,MAGGI,288,TRAILING_DO_DROPPED,Trailing do dropped with flag
+U04,stutter_num,Sharma General Store,teen teen peti maggi,MAGGI,288,STUTTER,Repeated number deduped
+U05,stutter_unit,Sharma General Store,teen peti peti maggi,MAGGI,288,STUTTER,Repeated unit deduped
+U06,stutter_variant,Sharma General Store,char chaar peti maggi,MAGGI,384,STUTTER,Spelling-variant stutter deduped by value
+U07,stutter_filler,Sharma General Store,paanch umm paanch peti maggi,MAGGI,480,STUTTER,Stutter across filler deduped
+U08,self_correction,Sharma General Store,teen peti maggi nahi char peti,MAGGI,384,SELF_CORRECTED,Quantity override
+U09,self_correction_unit_inherit,Sharma General Store,teen peti maggi nahi nahi char,MAGGI,384,SELF_CORRECTED,Consecutive markers collapsed + unit inherited
+U10,self_correction_matlab,Sharma General Store,maggi teen peti matlab char peti,MAGGI,384,SELF_CORRECTED,Matlab correction marker
+U11,self_correction_sku_late,Sharma General Store,do peti nahi nahi teen peti parle,PARLEG,432,SELF_CORRECTED,SKU supplied in correction segment
+U12,fuzzy_num,Sharma General Store,paanc peti maggi,MAGGI,480,FUZZY_NUM,Dropped letter fuzzy match >= 0.8
+U13,variant_exact,Sharma General Store,panch peti maggi,MAGGI,480,,Exact variant in lexicon
+U14,large_qty,Sharma General Store,pachaas peti maggi,MAGGI,4800,LARGE_QTY,Exceeds typical_max=30 -> digit read-back
+U15,multiplier,Sharma General Store,ek sau bees packet parle,PARLEG,120,,Additive multiplier 1*100+20
+U16,fraction_dedh,Sharma General Store,dedh peti maggi,MAGGI,144,,1.5 * 96 = 144
+U17,modifier_sawa,Sharma General Store,sawa peti maggi,MAGGI,120,,1.25 * 96 = 120
+U18,modifier_paune,Sharma General Store,paune do peti maggi,MAGGI,168,,1.75 * 96 = 168
+U19,modifier_saade,Sharma General Store,saade teen peti maggi,MAGGI,336,,3.5 * 96 = 336
+U20,fraction_aadhi,Sharma General Store,aadhi peti maggi,MAGGI,48,,0.5 * 96 = 48
+U21,fraction_dhai,Sharma General Store,dhai peti parle,PARLEG,360,,2.5 * 144 = 360
+U22,unit_disambig_tin,Sharma General Store,do tin tel,OIL15T,2,,Unit tin disambiguates OIL15T vs OIL1L
+U23,ambiguous_tin,Sharma General Store,tin tel,OIL15T,1,AMBIGUOUS_TIN|ASSUMED_COUNT_1,Leading tin without unit assumes 1 tin with flag
+U24,tin_as_three,Sharma General Store,tin peti maggi,MAGGI,288,,Tin before unit peti means 3
+U25,katta_bag,Sharma General Store,paanch katta atta,ATTA10,5,,Katta maps to bag for ATTA10
+U26,bori_sugar,Sharma General Store,ek bori chini,SUGAR,50,,1 bori = 50 kg
+U27,dedh_bori_sugar,Sharma General Store,dedh bori chini,SUGAR,75,,1.5 bori = 75 kg
+U28,quintal_sugar,Sharma General Store,do quintal sugar,SUGAR,200,,2 quintal = 200 kg
+U29,english_code_switch,Sharma General Store,five carton maggi,MAGGI,480,,English number + unit
+U30,dozen_parle,Sharma General Store,do dozen parle,PARLEG,24,,2 * 12 = 24
+U31,homophone_ten,Sharma General Store,ten peti maggi,MAGGI,960,HOMOPHONE_RISK,Ten vs teen homophone risk flagged
+U32,saath_60,Sharma General Store,saath packet maggi,MAGGI,60,,Saath before unit = 60
+U33,fuzzy_sku,Sharma General Store,do peti maagi,MAGGI,192,FUZZY_SKU,Fuzzy SKU match
+U34,compound_aur,Sharma General Store,maggi do peti aur paanch packet,MAGGI,197,,Compound quantity across aur
+U35,clarify_bad_unit,Sharma General Store,do bori maggi,,0,UNIT_NOT_VALID_FOR_SKU,Must suggest peti/dozen/packet
+U36,clarify_ambig_oil,Raj Traders,tel,,0,AMBIGUOUS_SKU,Must ask 1L pouch ya 15L tin
+U37,clarify_fractional,Sharma General Store,aadhi packet maggi,,0,FRACTIONAL_BASE_UNIT,Rejects 0.5 packet
+U38,clarify_trailing_num,Sharma General Store,teen peti maggi char,,0,AMBIGUOUS_TRAILING_NUMBER,Rejects stray trailing number
+U39,damage_partitive,Sharma General Store,ek peti mein se paanch packet phate hue maggi,MAGGI,5,PARTITIVE,5 torn packets from 96-pack peti
+U40,damage_pct,Sharma General Store,teen packet maggi 40 percent kharab,MAGGI,3,,40% value damage on 3 packets

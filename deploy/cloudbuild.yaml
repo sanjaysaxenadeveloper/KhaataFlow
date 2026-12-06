@@ -1,0 +1,49 @@
+steps:
+  # 1. Run deterministic unit, GST property, corpus, and 25,000-perturbation noise tests
+  - name: node:22-slim
+    entrypoint: bash
+    args:
+      - -c
+      - npm ci && npm run lint && npm test && npm run build
+
+  # 2. Build container image
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -f
+      - deploy/Dockerfile
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/khaataflow:$COMMIT_SHA
+      - .
+
+  # 3. Push to Artifact Registry
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/khaataflow:$COMMIT_SHA
+
+  # 4. Deploy to Cloud Run with WebSocket session affinity, long timeout, and min instances >= 1
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - khaataflow
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/khaataflow:$COMMIT_SHA
+      - --region=${_REGION}
+      - --platform=managed
+      - --port=3000
+      - --timeout=3600
+      - --session-affinity
+      - --min-instances=1
+      - --max-instances=10
+      - --service-account=khaataflow-run@$PROJECT_ID.iam.gserviceaccount.com
+      - --set-secrets=GEMINI_API_KEY=khaataflow-gemini-key:latest,SUPERVISOR_TOKEN=khaataflow-supervisor-token:latest,DATABASE_URL=khaataflow-db-url:latest
+      - --set-env-vars=NODE_ENV=production,KHAATAFLOW_LIVE_MODEL=gemini-4-live,GCS_BUCKET=${PROJECT_ID}-khaataflow-damage-photos
+
+substitutions:
+  _REGION: asia-south1
+  _REPO: khaataflow
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/khaataflow:$COMMIT_SHA

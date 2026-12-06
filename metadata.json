@@ -1,0 +1,6 @@
+{
+  "name": "KhaataFlow",
+  "description": "Voice-driven Hinglish wholesale delivery ledger, GST invoicing, and partial-damage dispute validation powered by Gemini Live and deterministic rules.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
