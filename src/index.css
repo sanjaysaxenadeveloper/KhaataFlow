@@ -34,3 +34,14 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  header,
+  nav,
+  footer {
+    display: none !important;
+  }
+}

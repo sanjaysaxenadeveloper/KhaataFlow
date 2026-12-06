@@ -132,6 +132,69 @@ export const KHAATA_TOOL_DECLARATIONS: FunctionDeclaration[] = [
     },
   },
   {
+    name: 'add_retailer',
+    description:
+      'Step 1 of registering a new retailer/shop by voice. Returns a proposal_id and a Hinglish read-back string to speak verbatim. Commit only after explicit user confirmation via confirm_pending_action.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        name: {
+          type: Type.STRING,
+          description: 'Full shop or retailer name (e.g. "Patel Kirana Store").',
+        },
+        state: {
+          type: Type.STRING,
+          description:
+            'Optional GST state name or 2-digit code (e.g. "Maharashtra", "Gujarat", "24", "27"). Defaults to home state 27 if omitted.',
+        },
+        credit_limit_rupees: {
+          type: Type.NUMBER,
+          description: 'Optional credit limit in INR (defaults to 50000 if omitted).',
+        },
+        opening_balance_rupees: {
+          type: Type.NUMBER,
+          description: 'Optional opening balance in INR (defaults to 0 if omitted).',
+        },
+        email: {
+          type: Type.STRING,
+          description: 'Optional retailer email address for sending GST invoices.',
+        },
+        upi_vpa: {
+          type: Type.STRING,
+          description: 'Optional UPI ID like shop@upi.',
+        },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'prepare_invoice_export',
+    description:
+      'Open a retailer GST invoice (or Khaata statement) on screen for export/download or to send via Gmail with user confirmation.',
+    parameters: {
+      type: Type.OBJECT,
+      properties: {
+        retailer_name: {
+          type: Type.STRING,
+          description: 'Spoken retailer name.',
+        },
+        invoice_no: {
+          type: Type.STRING,
+          description: 'Optional invoice number like INV-00001 (leave empty for latest invoice).',
+        },
+        recipient_email: {
+          type: Type.STRING,
+          description: 'Optional email address if spoken (otherwise uses saved retailer email).',
+        },
+        mode: {
+          type: Type.STRING,
+          description: '"email" when the user asks to email/mail/send the invoice, or "export" when they ask to download/print/export it.',
+        },
+      },
+      required: ['retailer_name'],
+    },
+  },
+  {
     name: 'end_of_day_summary',
     description:
       'Get the end-of-day digest of deliveries, credit notes, payments, and pending supervisor approvals.',
@@ -191,6 +254,35 @@ export function executeKhaataTool(
         Number(args.amount ?? 0),
         actor,
       );
+
+    case 'add_retailer':
+      return service.proposeAddRetailer(
+        {
+          name: String(args.name ?? ''),
+          state: args.state !== undefined ? String(args.state) : undefined,
+          creditLimitRupees:
+            args.credit_limit_rupees !== undefined ? Number(args.credit_limit_rupees) : undefined,
+          openingBalanceRupees:
+            args.opening_balance_rupees !== undefined
+              ? Number(args.opening_balance_rupees)
+              : undefined,
+          email: args.email !== undefined ? String(args.email) : undefined,
+          upiVpa: args.upi_vpa !== undefined ? String(args.upi_vpa) : undefined,
+        },
+        actor,
+      );
+
+    case 'prepare_invoice_export': {
+      const modeRaw = String(args.mode ?? 'export').toLowerCase();
+      const mode: 'export' | 'email' = modeRaw === 'email' ? 'email' : 'export';
+      return service.prepareInvoiceExport(
+        String(args.retailer_name ?? ''),
+        String(args.invoice_no ?? ''),
+        String(args.recipient_email ?? ''),
+        mode,
+        actor,
+      );
+    }
 
     case 'end_of_day_summary':
       return service.eodDigest(actor);

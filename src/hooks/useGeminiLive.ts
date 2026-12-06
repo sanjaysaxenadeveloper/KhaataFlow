@@ -19,8 +19,18 @@ export interface TranscriptItem {
   status?: string;
 }
 
+export interface LiveToolExecutionEvent {
+  name?: string;
+  result?: {
+    speak?: string;
+    status?: string;
+    flags?: string[];
+    data?: Record<string, unknown>;
+  };
+}
+
 interface UseGeminiLiveOptions {
-  onToolExecuted?: () => void;
+  onToolExecuted?: (event: LiveToolExecutionEvent) => void;
 }
 
 export function useGeminiLive(options?: UseGeminiLiveOptions) {
@@ -213,7 +223,12 @@ export function useGeminiLive(options?: UseGeminiLiveOptions) {
             message?: string;
             reason?: string;
             name?: string;
-            result?: { speak?: string; status?: string; flags?: string[] };
+            result?: {
+              speak?: string;
+              status?: string;
+              flags?: string[];
+              data?: Record<string, unknown>;
+            };
           };
 
           if (msg.type === 'status') {
@@ -243,7 +258,7 @@ export function useGeminiLive(options?: UseGeminiLiveOptions) {
           } else if (msg.type === 'output_transcript' && msg.text) {
             appendTranscript('agent', msg.text);
           } else if (msg.type === 'tool' && msg.result) {
-            onToolExecutedRef.current?.();
+            onToolExecutedRef.current?.({ name: msg.name, result: msg.result });
             if (msg.result.speak) {
               appendTranscript('system', `[${msg.name}] ${msg.result.speak}`, {
                 flags: msg.result.flags,

@@ -123,4 +123,62 @@ describe('KhaataFlow REST API & supervisor auth tests (Section 12)', () => {
     expect(d2.replayed).toBe(true);
     expect(d2.data.balancePaise).toBe(3650000);
   });
+
+  it('supports adding, updating, resolving, and removing retailers cleanly', async () => {
+    // Reject invalid input
+    const bad = await fetch(`${baseUrl}/api/retailers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'X', stateCode: '999', creditLimitRupees: -10 }),
+    });
+    expect(bad.status).toBe(400);
+
+    // Create retailer
+    const createdRes = await fetch(`${baseUrl}/api/retailers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Patel Kirana Store',
+        stateCode: '24',
+        creditLimitRupees: 40000,
+        openingBalanceRupees: 2500,
+        upiVpa: 'patel.kirana@upi',
+        aliases: ['patel', 'patel ji'],
+      }),
+    });
+    expect(createdRes.status).toBe(201);
+    const created = await createdRes.json();
+    const id = created.retailer.retailerId as string;
+    expect(id).toMatch(/^R\d{3}$/);
+    expect(created.retailer.balancePaise).toBe(250000);
+
+    // Voice/service lookup immediately finds new retailer
+    const lookedUp = service.lookupRetailer('patel ji');
+    expect(lookedUp.status).toBe('OK');
+    expect(lookedUp.data?.retailerId).toBe(id);
+
+    // Update retailer
+    const updatedRes = await fetch(`${baseUrl}/api/retailers/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Patel Wholesale Mart',
+        creditLimitRupees: 60000,
+      }),
+    });
+    expect(updatedRes.status).toBe(200);
+    const updated = await updatedRes.json();
+    expect(updated.retailer.name).toBe('Patel Wholesale Mart');
+    expect(updated.retailer.creditLimitPaise).toBe(6000000);
+
+    // Remove retailer
+    const deletedRes = await fetch(`${baseUrl}/api/retailers/${id}`, {
+      method: 'DELETE',
+    });
+    expect(deletedRes.status).toBe(200);
+
+    // Lookup after removal asks for clarification (no longer active)
+    const afterRemove = service.lookupRetailer('patel wholesale');
+    expect(afterRemove.status).toBe('NEEDS_CLARIFICATION');
+  });
 });

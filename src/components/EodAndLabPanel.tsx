@@ -3,17 +3,32 @@ import { CheckCircle2, Loader2, Play } from 'lucide-react';
 import { formatInrClient } from '../lib/format.ts';
 import { t, type Lang } from '../lib/i18n.ts';
 
+export interface EodRecentEntryDto {
+  entryId: string;
+  retailerId: string;
+  retailerName: string;
+  kind: 'INVOICE' | 'CREDIT_NOTE' | 'PAYMENT' | 'REVERSAL';
+  ref: string;
+  note: string;
+  amountPaise: number;
+  createdAt: string;
+  reversed: boolean;
+}
+
 export interface EodDto {
   speak: string;
   data?: {
     deliveryCount: number;
     totalInvoicedPaise: number;
+    totalTaxPaise?: number;
     creditNoteCount: number;
     totalCreditNotesPaise: number;
+    netSalesPaise?: number;
     paymentCount: number;
     totalPaymentsPaise: number;
     pendingApprovalCount: number;
     totalReceivablesPaise: number;
+    recentEntries?: EodRecentEntryDto[];
     retailers: Array<{
       retailerId: string;
       name: string;

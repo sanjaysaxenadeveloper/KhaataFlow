@@ -35,7 +35,8 @@ export interface Retailer {
   readonly creditLimitPaise: Paise;
   readonly openingBalancePaise: Paise;
   readonly upiVpa: string;
-  readonly isDemoData: true;
+  readonly email?: string;
+  readonly isDemoData?: boolean;
 }
 
 export const CATALOG: readonly Sku[] = [

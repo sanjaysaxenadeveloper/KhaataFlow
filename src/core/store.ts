@@ -50,7 +50,7 @@ export interface ClaimRecord {
   updatedAt: Date;
 }
 
-export type ProposalKind = 'DELIVERY' | 'DAMAGE';
+export type ProposalKind = 'DELIVERY' | 'DAMAGE' | 'ADD_RETAILER';
 export type ProposalStatus = 'AWAITING_CONFIRMATION' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
 
 export interface ProposalRecord {
@@ -113,6 +113,10 @@ export class KhaataStore {
   private readonly reversedEntryIds = new Set<string>();
   private readonly paymentTxnRefs = new Map<string, LedgerEntry>();
 
+  // Preserve names of removed retailers so historical audit/activity entries keep readable labels
+  readonly removedRetailerNames = new Map<string, string>();
+
+  private seqRetailer = 0;
   private seqInvoice = 0;
   private seqCreditNote = 0;
   private seqEntry = 0;
@@ -135,7 +139,9 @@ export class KhaataStore {
     this.events.length = 0;
     this.reversedEntryIds.clear();
     this.paymentTxnRefs.clear();
+    this.removedRetailerNames.clear();
 
+    this.seqRetailer = RETAILERS.length;
     this.seqInvoice = 0;
     this.seqCreditNote = 0;
     this.seqEntry = 0;
@@ -158,6 +164,28 @@ export class KhaataStore {
         });
       }
     }
+  }
+
+  listRetailers(): Retailer[] {
+    return Array.from(this.retailers.values());
+  }
+
+  getRetailerName(retailerId: string): string {
+    return (
+      this.retailers.get(retailerId)?.name ??
+      this.removedRetailerNames.get(retailerId) ??
+      retailerId
+    );
+  }
+
+  nextRetailerId(): string {
+    this.seqRetailer += 1;
+    let id = `R${String(this.seqRetailer).padStart(3, '0')}`;
+    while (this.retailers.has(id)) {
+      this.seqRetailer += 1;
+      id = `R${String(this.seqRetailer).padStart(3, '0')}`;
+    }
+    return id;
   }
 
   nextInvoiceNo(): string {

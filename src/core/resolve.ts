@@ -452,20 +452,24 @@ export function resolveDamageItem(rawPhrase: string): ResolvedDamageItem {
 /**
  * Step 13: Resolve retailer by fuzzy alias/name matching (ignoring fillers).
  */
-export function resolveRetailer(rawName: string): { retailer: Retailer; flags: string[] } {
+export function resolveRetailer(
+  rawName: string,
+  retailers: readonly Retailer[] = RETAILERS,
+): { retailer: Retailer; flags: string[] } {
   const tokens = tokenize(rawName).filter((t) => !FILLERS.has(t));
   const cleaned = tokens.join(' ').trim();
   if (!cleaned) {
+    const sampleNames = retailers.slice(0, 4).map((r) => r.name).join(', ');
     throw new ClarifyError(
       'UNKNOWN_RETAILER',
-      'Retailer ka naam sunai nahi diya — jaise Sharma General Store, Gupta Kirana, Raj Traders ya Verma Super Mart.',
+      `Retailer ka naam sunai nahi diya${sampleNames ? ` — jaise ${sampleNames}` : ''}.`,
     );
   }
 
   const flags: string[] = [];
   const scored: { retailer: Retailer; score: number; fuzzy: boolean }[] = [];
 
-  for (const r of RETAILERS) {
+  for (const r of retailers) {
     let best = 0;
     let isFuzzy = false;
     const candidates = [r.name.toLowerCase(), ...r.aliases.map((a) => a.toLowerCase())];
@@ -501,10 +505,10 @@ export function resolveRetailer(rawName: string): { retailer: Retailer; flags: s
   }
 
   if (scored.length === 0) {
-    const names = RETAILERS.map((r) => r.name).join(', ');
+    const names = retailers.map((r) => r.name).join(', ');
     throw new ClarifyError(
       'UNKNOWN_RETAILER',
-      `'${rawName}' khaata list mein nahi mila. Registered retailers hain: ${names}.`,
+      `'${rawName}' khaata list mein nahi mila. Registered retailers hain: ${names || 'none'}.`,
     );
   }
 

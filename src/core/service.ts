@@ -84,6 +84,85 @@ interface DamageProposalPayload {
   photoAttached: boolean;
 }
 
+interface AddRetailerProposalPayload {
+  name: string;
+  stateCode: string;
+  creditLimitPaise: Paise;
+  openingBalancePaise: Paise;
+  upiVpa: string;
+  email?: string;
+}
+
+const EMAIL_RE = /^[^\s@<>",;\\]{1,64}@[^\s@<>",;\\]{1,255}\.[^\s@<>",;\\]{2,}$/;
+
+const STATE_NAME_TO_CODE: Record<string, string> = {
+  maharashtra: '27',
+  mh: '27',
+  mumbai: '27',
+  pune: '27',
+  gujarat: '24',
+  gj: '24',
+  surat: '24',
+  ahmedabad: '24',
+  delhi: '07',
+  dl: '07',
+  'uttar pradesh': '09',
+  up: '09',
+  noida: '09',
+  lucknow: '09',
+  karnataka: '29',
+  ka: '29',
+  bengaluru: '29',
+  bangalore: '29',
+  'tamil nadu': '33',
+  tn: '33',
+  chennai: '33',
+  rajasthan: '08',
+  rj: '08',
+  jaipur: '08',
+  'madhya pradesh': '23',
+  mp: '23',
+  indore: '23',
+  'west bengal': '19',
+  wb: '19',
+  kolkata: '19',
+  haryana: '06',
+  hr: '06',
+  gurugram: '06',
+  gurgaon: '06',
+  telangana: '36',
+  ts: '36',
+  hyderabad: '36',
+  punjab: '03',
+  pb: '03',
+  bihar: '10',
+  br: '10',
+  patna: '10',
+};
+
+function sanitizeOptionalEmail(
+  raw?: string,
+): { ok: true; value?: string } | { ok: false; error: string } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: undefined };
+  if (/[\r\n]/.test(trimmed) || trimmed.length > 120 || !EMAIL_RE.test(trimmed)) {
+    return { ok: false, error: 'Please enter a valid email address (e.g. shop@example.com).' };
+  }
+  return { ok: true, value: trimmed.toLowerCase() };
+}
+
+function resolveGstStateCode(raw?: string): string | null {
+  if (!raw || !raw.trim()) return HOME_GST_STATE;
+  const clean = raw.trim().toLowerCase();
+  if (/^\d{2}$/.test(clean)) return clean;
+  if (STATE_NAME_TO_CODE[clean]) return STATE_NAME_TO_CODE[clean];
+  for (const [key, code] of Object.entries(STATE_NAME_TO_CODE)) {
+    if (clean.includes(key)) return code;
+  }
+  return null;
+}
+
 const PROPOSAL_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const UNDO_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
 
@@ -139,7 +218,7 @@ export class KhaataService {
 
   lookupRetailer(retailerName: string, actor = 'agent'): ServiceResponse {
     try {
-      const { retailer, flags } = resolveRetailer(retailerName);
+      const { retailer, flags } = resolveRetailer(retailerName, this.store.listRetailers());
       const balance = this.store.getBalancePaise(retailer.retailerId);
       const available = retailer.creditLimitPaise - balance;
       const taxMode =
@@ -183,7 +262,10 @@ export class KhaataService {
         throw new ClarifyError('NO_QTY', 'Koi item nahi bataya — item aur quantity bolo.');
       }
 
-      const { retailer, flags: rFlags } = resolveRetailer(retailerName);
+      const { retailer, flags: rFlags } = resolveRetailer(
+        retailerName,
+        this.store.listRetailers(),
+      );
       const allFlags = new Set<string>(rFlags);
       const mergedBySku = new Map<
         string,
@@ -344,7 +426,10 @@ export class KhaataService {
         throw new ClarifyError('NO_QTY', 'Kaunsa item aur kitna damage hua hai? Bolo.');
       }
 
-      const { retailer, flags: rFlags } = resolveRetailer(retailerName);
+      const { retailer, flags: rFlags } = resolveRetailer(
+        retailerName,
+        this.store.listRetailers(),
+      );
       const delivery = invoiceNo.trim()
         ? this.store.getDeliveryByInvoice(retailer.retailerId, invoiceNo)
         : this.store.getLatestActiveDelivery(retailer.retailerId);
@@ -517,7 +602,277 @@ export class KhaataService {
     if (prop.kind === 'DELIVERY') {
       return this.confirmDeliveryProposal(prop, actor);
     }
+    if (prop.kind === 'ADD_RETAILER') {
+      return this.confirmAddRetailerProposal(prop, actor);
+    }
     return this.confirmDamageProposal(prop, actor);
+  }
+
+  proposeAddRetailer(
+    input: {
+      name: string;
+      state?: string;
+      creditLimitRupees?: number;
+      openingBalanceRupees?: number;
+      email?: string;
+      upiVpa?: string;
+    },
+    actor = 'agent',
+  ): ServiceResponse {
+    const cleanName = (input.name ?? '').trim().replace(/\s+/g, ' ');
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return this.logTrace('add_retailer', actor, input as Record<string, unknown>, {
+        status: 'NEEDS_CLARIFICATION',
+        clarifyCode: 'MISSING_RETAILER_NAME',
+        speak: 'Naye dukaandar ka poora naam boliye (kam se kam 2 akshar).',
+      });
+    }
+
+    const dup = this.store
+      .listRetailers()
+      .find((r) => r.name.toLowerCase() === cleanName.toLowerCase());
+    if (dup) {
+      return this.logTrace('add_retailer', actor, input as Record<string, unknown>, {
+        status: 'REJECTED_BY_POLICY',
+        speak: `${dup.name} pehle se aapki retailer list mein hai (${dup.retailerId}).`,
+      });
+    }
+
+    const stateCode = resolveGstStateCode(input.state);
+    if (!stateCode) {
+      return this.logTrace('add_retailer', actor, input as Record<string, unknown>, {
+        status: 'NEEDS_CLARIFICATION',
+        clarifyCode: 'INVALID_STATE',
+        speak: `GST state "${input.state}" samajh nahi aaya. Maharashtra, Gujarat, Delhi ya 2-digit GST state code boliye.`,
+      });
+    }
+
+    const creditRupees =
+      input.creditLimitRupees !== undefined && Number.isFinite(input.creditLimitRupees)
+        ? input.creditLimitRupees
+        : 50000;
+    const openingRupees =
+      input.openingBalanceRupees !== undefined && Number.isFinite(input.openingBalanceRupees)
+        ? input.openingBalanceRupees
+        : 0;
+
+    if (creditRupees < 0 || openingRupees < 0) {
+      return this.logTrace('add_retailer', actor, input as Record<string, unknown>, {
+        status: 'NEEDS_CLARIFICATION',
+        clarifyCode: 'INVALID_AMOUNT',
+        speak: 'Credit limit aur opening balance zero ya positive rupaye hone chahiye.',
+      });
+    }
+
+    const emailCheck = sanitizeOptionalEmail(input.email);
+    if (!emailCheck.ok) {
+      return this.logTrace('add_retailer', actor, input as Record<string, unknown>, {
+        status: 'NEEDS_CLARIFICATION',
+        clarifyCode: 'INVALID_EMAIL',
+        speak: 'Email ID sahi nahi lag rahi — kripya sahi email boliye ya bina email ke jodein.',
+      });
+    }
+
+    const upiVpa = (input.upiVpa ?? '').trim() || 'khaataflow.demo@upi';
+    if (upiVpa.length > 80 || !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(upiVpa)) {
+      return this.logTrace('add_retailer', actor, input as Record<string, unknown>, {
+        status: 'NEEDS_CLARIFICATION',
+        clarifyCode: 'INVALID_UPI',
+        speak: 'UPI ID shopname@upi format mein honi chahiye.',
+      });
+    }
+
+    const creditLimitPaise = q2(creditRupees);
+    const openingBalancePaise = q2(openingRupees);
+    const taxMode = stateCode === HOME_GST_STATE ? 'CGST+SGST' : 'IGST';
+    const emailNote = emailCheck.value ? `, email ${emailCheck.value}` : '';
+    const openingNote =
+      openingBalancePaise > 0 ? `, purana baaki ${formatInr(openingBalancePaise)}` : '';
+
+    const speak = `Naya dukaandar jodna hai: ${cleanName}, GST state ${stateCode} (${taxMode}), credit limit ${formatInr(creditLimitPaise)}${openingNote}${emailNote}. Sab sahi hai? Haan ya nahi bolo.`;
+
+    const now = this.now();
+    const proposalId = this.store.nextProposalId();
+    const payload: AddRetailerProposalPayload = {
+      name: cleanName,
+      stateCode,
+      creditLimitPaise,
+      openingBalancePaise,
+      upiVpa,
+      email: emailCheck.value,
+    };
+
+    this.store.proposals.set(proposalId, {
+      proposalId,
+      kind: 'ADD_RETAILER',
+      retailerId: 'NEW',
+      status: 'AWAITING_CONFIRMATION',
+      flags: [],
+      payload,
+      speak,
+      actor,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + PROPOSAL_TTL_MS),
+    });
+
+    return this.logTrace('add_retailer', actor, input as Record<string, unknown>, {
+      status: 'AWAITING_CONFIRMATION',
+      proposalId,
+      speak,
+      data: {
+        name: cleanName,
+        stateCode,
+        creditLimitPaise,
+        openingBalancePaise,
+        email: emailCheck.value,
+      },
+    });
+  }
+
+  private confirmAddRetailerProposal(
+    prop: {
+      proposalId: string;
+      status: string;
+      payload: unknown;
+      flags: string[];
+      confirmResult?: Record<string, unknown>;
+    },
+    actor: string,
+  ): ServiceResponse {
+    const payload = prop.payload as AddRetailerProposalPayload;
+    const created = this.createRetailer(
+      {
+        name: payload.name,
+        stateCode: payload.stateCode,
+        creditLimitPaise: payload.creditLimitPaise,
+        openingBalancePaise: payload.openingBalancePaise,
+        upiVpa: payload.upiVpa,
+        email: payload.email,
+      },
+      actor,
+    );
+
+    if (!created.ok || !created.retailer) {
+      const resp: ServiceResponse = {
+        status: 'REJECTED_BY_POLICY',
+        proposalId: prop.proposalId,
+        speak: created.error || 'Naya dukaandar nahi jod sake.',
+      };
+      prop.status = 'CONFIRMED';
+      prop.confirmResult = resp as unknown as Record<string, unknown>;
+      return this.logTrace('confirm_pending_action', actor, { proposalId: prop.proposalId }, resp);
+    }
+
+    const r = created.retailer;
+    const resp: ServiceResponse = {
+      status: 'COMMITTED',
+      proposalId: prop.proposalId,
+      speak: `Naya dukaandar ${r.name} (${r.retailerId}) jod diya gaya hai, credit limit ${formatInr(r.creditLimitPaise)}. Ab aap inke liye delivery ya bill bol sakte hain.`,
+      data: {
+        uiAction: 'SELECT_RETAILER',
+        retailerId: r.retailerId,
+        retailerName: r.name,
+        stateCode: r.stateCode,
+        email: r.email,
+      },
+    };
+    prop.status = 'CONFIRMED';
+    prop.confirmResult = resp as unknown as Record<string, unknown>;
+    return this.logTrace('confirm_pending_action', actor, { proposalId: prop.proposalId }, resp);
+  }
+
+  /**
+   * Prepare an invoice (or Khaata statement) for export or Gmail sending.
+   * Never sends email silently — returns UI action metadata so the client opens
+   * the invoice preview & explicit Gmail send confirmation dialog.
+   */
+  prepareInvoiceExport(
+    retailerName: string,
+    invoiceNo = '',
+    recipientEmail = '',
+    mode: 'export' | 'email' = 'export',
+    actor = 'agent',
+  ): ServiceResponse {
+    try {
+      const { retailer, flags } = resolveRetailer(retailerName, this.store.listRetailers());
+      const emailCheck = sanitizeOptionalEmail(recipientEmail || undefined);
+      if (!emailCheck.ok) {
+        return this.logTrace(
+          'prepare_invoice_export',
+          actor,
+          { retailerName, invoiceNo, recipientEmail, mode },
+          {
+            status: 'NEEDS_CLARIFICATION',
+            clarifyCode: 'INVALID_EMAIL',
+            speak: 'Email address sahi format mein nahi hai — kripya sahi email ID boliye.',
+          },
+        );
+      }
+
+      const delivery = invoiceNo.trim()
+        ? this.store.getDeliveryByInvoice(retailer.retailerId, invoiceNo)
+        : this.store.getLatestActiveDelivery(retailer.retailerId);
+
+      const targetEmail = emailCheck.value ?? retailer.email ?? '';
+
+      if (invoiceNo.trim() && !delivery) {
+        return this.logTrace(
+          'prepare_invoice_export',
+          actor,
+          { retailerName, invoiceNo, recipientEmail, mode },
+          {
+            status: 'NEEDS_CLARIFICATION',
+            clarifyCode: 'INVOICE_NOT_FOUND',
+            speak: `${retailer.name} ke liye invoice ${invoiceNo} nahi mila.`,
+          },
+        );
+      }
+
+      const docLabel = delivery
+        ? `GST invoice ${delivery.invoiceNo} (${formatInr(delivery.totalPaise)})`
+        : `Khaata Statement (baaki ${formatInr(this.store.getBalancePaise(retailer.retailerId))})`;
+
+      const speak =
+        mode === 'email'
+          ? targetEmail
+            ? `${retailer.name} ka ${docLabel} ${targetEmail} par bhejne ke liye screen par khol diya hai. Verify karke Confirm & Send dabaiye.`
+            : `${retailer.name} ka ${docLabel} email bhejne ke liye screen par khol diya hai. Recipient email daalkar Confirm & Send dabaiye.`
+          : `${retailer.name} ka ${docLabel} export aur download ke liye screen par khol diya hai.`;
+
+      return this.logTrace(
+        'prepare_invoice_export',
+        actor,
+        { retailerName, invoiceNo: delivery?.invoiceNo ?? '', recipientEmail: targetEmail, mode },
+        {
+          status: 'OK',
+          flags,
+          invoiceNo: delivery?.invoiceNo,
+          speak,
+          data: {
+            uiAction: 'OPEN_INVOICE_EXPORT',
+            retailerId: retailer.retailerId,
+            retailerName: retailer.name,
+            invoiceNo: delivery?.invoiceNo ?? null,
+            mode,
+            recipientEmail: targetEmail,
+          },
+        },
+      );
+    } catch (err) {
+      if (err instanceof ClarifyError) {
+        return this.logTrace(
+          'prepare_invoice_export',
+          actor,
+          { retailerName, invoiceNo, recipientEmail, mode },
+          {
+            status: 'NEEDS_CLARIFICATION',
+            speak: err.speak,
+            clarifyCode: err.code,
+          },
+        );
+      }
+      throw err;
+    }
   }
 
   private confirmDeliveryProposal(
@@ -1045,7 +1400,7 @@ export class KhaataService {
    */
   paymentLink(retailerName: string, amountRupees = 0, actor = 'agent'): ServiceResponse {
     try {
-      const { retailer, flags } = resolveRetailer(retailerName);
+      const { retailer, flags } = resolveRetailer(retailerName, this.store.listRetailers());
       const balance = this.store.getBalancePaise(retailer.retailerId);
       const amountPaise = amountRupees > 0 ? q2(amountRupees) : Math.max(0, balance);
 
@@ -1186,17 +1541,35 @@ export class KhaataService {
   eodDigest(actor = 'agent'): ServiceResponse {
     const activeDeliveries = this.store.deliveries.filter((d) => !d.undone);
     const totalInvoicedPaise = activeDeliveries.reduce((s, d) => s + d.totalPaise, 0);
+    const totalTaxPaise = activeDeliveries.reduce((s, d) => s + d.totalTaxPaise, 0);
     const committedClaims = this.store.claims.filter((c) => c.status === 'COMMITTED');
     const totalCreditNotesPaise = committedClaims.reduce((s, c) => s + c.totalPaise, 0);
+    const netSalesPaise = totalInvoicedPaise - totalCreditNotesPaise;
     const payments = this.store.ledger.filter((e) => e.kind === 'PAYMENT');
     const totalPaymentsPaise = payments.reduce((s, e) => s + Math.abs(e.amountPaise), 0);
     const pendingApprovals = Array.from(this.store.approvals.values()).filter(
       (a) => a.status === 'PENDING',
     );
-    const totalReceivablesPaise = RETAILERS.reduce(
+    const activeRetailers = this.store.listRetailers();
+    const totalReceivablesPaise = activeRetailers.reduce(
       (s, r) => s + this.store.getBalancePaise(r.retailerId),
       0,
     );
+    const recentEntries = [...this.store.ledger]
+      .filter((e) => e.kind !== 'OPENING')
+      .reverse()
+      .slice(0, 10)
+      .map((e) => ({
+        entryId: e.entryId,
+        retailerId: e.retailerId,
+        retailerName: this.store.getRetailerName(e.retailerId),
+        kind: e.kind,
+        ref: e.ref,
+        note: e.note,
+        amountPaise: e.amountPaise,
+        createdAt: e.createdAt.toISOString(),
+        reversed: this.store.isReversed(e.entryId),
+      }));
 
     const speak = `Aaj ka hisaab: ${activeDeliveries.length} delivery (kul ${formatInr(totalInvoicedPaise)}), ${committedClaims.length} credit note (${formatInr(totalCreditNotesPaise)}), ${payments.length} payment (${formatInr(totalPaymentsPaise)}), aur ${pendingApprovals.length} supervisor approval pending hain. Kul baaki receivables ${formatInr(totalReceivablesPaise)}.`;
 
@@ -1206,13 +1579,16 @@ export class KhaataService {
       data: {
         deliveryCount: activeDeliveries.length,
         totalInvoicedPaise,
+        totalTaxPaise,
         creditNoteCount: committedClaims.length,
         totalCreditNotesPaise,
+        netSalesPaise,
         paymentCount: payments.length,
         totalPaymentsPaise,
         pendingApprovalCount: pendingApprovals.length,
         totalReceivablesPaise,
-        retailers: RETAILERS.map((r) => ({
+        recentEntries,
+        retailers: activeRetailers.map((r) => ({
           retailerId: r.retailerId,
           name: r.name,
           stateCode: r.stateCode,
@@ -1222,6 +1598,246 @@ export class KhaataService {
         demoNotice: DEMO_DATA_NOTICE,
       },
     });
+  }
+
+  private buildRetailerAliases(name: string, customAliases?: string[]): string[] {
+    const cleanName = name.trim().toLowerCase();
+    const firstWord = cleanName.split(/\s+/)[0] ?? '';
+    const derived: string[] = [cleanName];
+    if (firstWord.length >= 2) {
+      derived.push(firstWord, `${firstWord} ji`);
+    }
+    const extras = (customAliases ?? [])
+      .map((a) => a.trim().toLowerCase())
+      .filter((a) => a.length >= 2 && a.length <= 50)
+      .slice(0, 10);
+    return Array.from(new Set([...derived, ...extras]));
+  }
+
+  createRetailer(
+    input: {
+      name: string;
+      stateCode: string;
+      creditLimitPaise: Paise;
+      openingBalancePaise?: Paise;
+      upiVpa?: string;
+      email?: string;
+      aliases?: string[];
+    },
+    actor = 'console',
+  ): { ok: boolean; httpStatus: number; retailer?: Retailer; error?: string } {
+    const name = input.name.trim().replace(/\s+/g, ' ');
+    if (name.length < 2 || name.length > 80) {
+      return { ok: false, httpStatus: 400, error: 'Retailer name must be 2 to 80 characters.' };
+    }
+    const stateCode = input.stateCode.trim();
+    if (!/^\d{2}$/.test(stateCode)) {
+      return { ok: false, httpStatus: 400, error: 'GST state code must be 2 digits (e.g. 27, 24).' };
+    }
+    if (
+      !Number.isInteger(input.creditLimitPaise) ||
+      input.creditLimitPaise < 0 ||
+      input.creditLimitPaise > 10_000_000_000
+    ) {
+      return { ok: false, httpStatus: 400, error: 'Credit limit must be a valid non-negative amount.' };
+    }
+    const openingBalancePaise = input.openingBalancePaise ?? 0;
+    if (
+      !Number.isInteger(openingBalancePaise) ||
+      openingBalancePaise < 0 ||
+      openingBalancePaise > 10_000_000_000
+    ) {
+      return { ok: false, httpStatus: 400, error: 'Opening balance must be a valid non-negative amount.' };
+    }
+    const upiVpa = (input.upiVpa ?? '').trim() || 'khaataflow.demo@upi';
+    if (upiVpa.length > 80 || !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(upiVpa)) {
+      return { ok: false, httpStatus: 400, error: 'UPI ID must look like shopname@upi.' };
+    }
+    const emailCheck = sanitizeOptionalEmail(input.email);
+    if (!emailCheck.ok) {
+      return { ok: false, httpStatus: 400, error: emailCheck.error };
+    }
+
+    const dup = this.store
+      .listRetailers()
+      .find((r) => r.name.toLowerCase() === name.toLowerCase());
+    if (dup) {
+      return { ok: false, httpStatus: 409, error: `Retailer "${dup.name}" already exists.` };
+    }
+
+    const retailerId = this.store.nextRetailerId();
+    const retailer: Retailer = {
+      retailerId,
+      name,
+      aliases: this.buildRetailerAliases(name, input.aliases),
+      stateCode,
+      creditLimitPaise: input.creditLimitPaise,
+      openingBalancePaise,
+      upiVpa,
+      email: emailCheck.value,
+      isDemoData: false,
+    };
+
+    this.store.retailers.set(retailerId, retailer);
+    if (openingBalancePaise > 0) {
+      this.store.appendLedger({
+        retailerId,
+        kind: 'OPENING',
+        amountPaise: openingBalancePaise,
+        ref: `OPEN-${retailerId}`,
+        actor,
+        note: 'Opening balance',
+        createdAt: this.now(),
+      });
+    }
+
+    this.store.recordEvent({
+      tool: 'create_retailer',
+      actor,
+      args: {
+        retailerId,
+        name,
+        stateCode,
+        creditLimitPaise: input.creditLimitPaise,
+        openingBalancePaise,
+        email: emailCheck.value,
+      },
+      status: 'COMMITTED',
+      flags: [],
+      speak: `Naya retailer ${name} (${retailerId}) joda gaya.`,
+      timestamp: this.now(),
+    });
+
+    return { ok: true, httpStatus: 201, retailer };
+  }
+
+  updateRetailer(
+    retailerId: string,
+    input: {
+      name?: string;
+      stateCode?: string;
+      creditLimitPaise?: Paise;
+      upiVpa?: string;
+      email?: string;
+      aliases?: string[];
+    },
+    actor = 'console',
+  ): { ok: boolean; httpStatus: number; retailer?: Retailer; error?: string } {
+    const existing = this.store.retailers.get(retailerId);
+    if (!existing) {
+      return { ok: false, httpStatus: 404, error: `Retailer ${retailerId} not found.` };
+    }
+
+    const name =
+      input.name !== undefined ? input.name.trim().replace(/\s+/g, ' ') : existing.name;
+    if (name.length < 2 || name.length > 80) {
+      return { ok: false, httpStatus: 400, error: 'Retailer name must be 2 to 80 characters.' };
+    }
+
+    const dup = this.store
+      .listRetailers()
+      .find((r) => r.retailerId !== retailerId && r.name.toLowerCase() === name.toLowerCase());
+    if (dup) {
+      return { ok: false, httpStatus: 409, error: `Retailer "${dup.name}" already exists.` };
+    }
+
+    const stateCode = input.stateCode !== undefined ? input.stateCode.trim() : existing.stateCode;
+    if (!/^\d{2}$/.test(stateCode)) {
+      return { ok: false, httpStatus: 400, error: 'GST state code must be 2 digits (e.g. 27, 24).' };
+    }
+
+    const creditLimitPaise =
+      input.creditLimitPaise !== undefined ? input.creditLimitPaise : existing.creditLimitPaise;
+    if (
+      !Number.isInteger(creditLimitPaise) ||
+      creditLimitPaise < 0 ||
+      creditLimitPaise > 10_000_000_000
+    ) {
+      return { ok: false, httpStatus: 400, error: 'Credit limit must be a valid non-negative amount.' };
+    }
+
+    const upiVpa =
+      input.upiVpa !== undefined
+        ? input.upiVpa.trim() || 'khaataflow.demo@upi'
+        : existing.upiVpa;
+    if (upiVpa.length > 80 || !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(upiVpa)) {
+      return { ok: false, httpStatus: 400, error: 'UPI ID must look like shopname@upi.' };
+    }
+
+    let email = existing.email;
+    if (input.email !== undefined) {
+      const emailCheck = sanitizeOptionalEmail(input.email);
+      if (!emailCheck.ok) {
+        return { ok: false, httpStatus: 400, error: emailCheck.error };
+      }
+      email = emailCheck.value;
+    }
+
+    const aliases =
+      input.aliases !== undefined
+        ? this.buildRetailerAliases(name, input.aliases)
+        : input.name !== undefined
+          ? this.buildRetailerAliases(name, [...existing.aliases])
+          : existing.aliases;
+
+    const updated: Retailer = {
+      ...existing,
+      name,
+      stateCode,
+      creditLimitPaise,
+      upiVpa,
+      email,
+      aliases,
+    };
+
+    this.store.retailers.set(retailerId, updated);
+    this.store.recordEvent({
+      tool: 'update_retailer',
+      actor,
+      args: { retailerId, name, stateCode, creditLimitPaise, email },
+      status: 'COMMITTED',
+      flags: [],
+      speak: `${name} (${retailerId}) ki jankari update ho gayi.`,
+      timestamp: this.now(),
+    });
+
+    return { ok: true, httpStatus: 200, retailer: updated };
+  }
+
+  removeRetailer(
+    retailerId: string,
+    actor = 'console',
+  ): { ok: boolean; httpStatus: number; removedName?: string; error?: string } {
+    const existing = this.store.retailers.get(retailerId);
+    if (!existing) {
+      return { ok: false, httpStatus: 404, error: `Retailer ${retailerId} not found.` };
+    }
+
+    const hasPendingApproval = Array.from(this.store.approvals.values()).some(
+      (a) => a.retailerId === retailerId && a.status === 'PENDING',
+    );
+    if (hasPendingApproval) {
+      return {
+        ok: false,
+        httpStatus: 409,
+        error: `Cannot remove ${existing.name} while a supervisor approval is still pending.`,
+      };
+    }
+
+    this.store.removedRetailerNames.set(retailerId, existing.name);
+    this.store.retailers.delete(retailerId);
+
+    this.store.recordEvent({
+      tool: 'remove_retailer',
+      actor,
+      args: { retailerId, name: existing.name },
+      status: 'COMMITTED',
+      flags: [],
+      speak: `${existing.name} (${retailerId}) ko active retailer list se hata diya gaya.`,
+      timestamp: this.now(),
+    });
+
+    return { ok: true, httpStatus: 200, removedName: existing.name };
   }
 
   getApprovals(): ApprovalRecord[] {

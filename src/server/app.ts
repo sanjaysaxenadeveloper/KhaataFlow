@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express } from 'express';
-import { CATALOG, DEMO_DATA_NOTICE, HOME_GST_STATE, RETAILERS } from '../core/catalog.ts';
+import { CATALOG, DEMO_DATA_NOTICE, HOME_GST_STATE } from '../core/catalog.ts';
 import { runNoiseSimulation } from '../core/noiseSimulator.ts';
 import { KhaataService } from '../core/service.ts';
 import { runGeminiTextTurn, getLiveModelName, getTextModelName } from './agent.ts';
@@ -47,7 +47,7 @@ export function createKhaataApp(options?: {
 
   // Initial state bootstrap (catalog, retailers, supervisor auth mode)
   app.get('/api/state', (_req, res) => {
-    const retailers = RETAILERS.map((r) => {
+    const retailers = service.store.listRetailers().map((r) => {
       const balancePaise = service.store.getBalancePaise(r.retailerId);
       return {
         ...r,
@@ -64,6 +64,111 @@ export function createKhaataApp(options?: {
       liveModel: getLiveModelName(),
       textModel: getTextModelName(),
     });
+  });
+
+  // Retailer management (add, update, remove)
+  app.post('/api/retailers', (req, res) => {
+    const body = req.body ?? {};
+    const name = typeof body.name === 'string' ? body.name : '';
+    const stateCode = typeof body.stateCode === 'string' ? body.stateCode : HOME_GST_STATE;
+    const creditLimitPaise =
+      body.creditLimitPaise !== undefined
+        ? Number(body.creditLimitPaise)
+        : Math.round(Number(body.creditLimitRupees ?? 0) * 100);
+    const openingBalancePaise =
+      body.openingBalancePaise !== undefined
+        ? Number(body.openingBalancePaise)
+        : Math.round(Number(body.openingBalanceRupees ?? 0) * 100);
+    const upiVpa = typeof body.upiVpa === 'string' ? body.upiVpa : undefined;
+    const email = typeof body.email === 'string' ? body.email : undefined;
+    const aliases = Array.isArray(body.aliases)
+      ? body.aliases.filter((a: unknown): a is string => typeof a === 'string')
+      : typeof body.aliases === 'string'
+        ? body.aliases
+            .split(',')
+            .map((s: string) => s.trim())
+            .filter(Boolean)
+        : undefined;
+
+    const result = service.createRetailer({
+      name,
+      stateCode,
+      creditLimitPaise,
+      openingBalancePaise,
+      upiVpa,
+      email,
+      aliases,
+    });
+    if (!result.ok || !result.retailer) {
+      res.status(result.httpStatus).json({ error: result.error });
+      return;
+    }
+    const balancePaise = service.store.getBalancePaise(result.retailer.retailerId);
+    res.status(201).json({
+      retailer: {
+        ...result.retailer,
+        balancePaise,
+        availableCreditPaise: result.retailer.creditLimitPaise - balancePaise,
+      },
+    });
+  });
+
+  app.patch('/api/retailers/:retailerId', (req, res) => {
+    const retailerId = req.params.retailerId;
+    if (!/^[A-Za-z0-9_-]{2,24}$/.test(retailerId)) {
+      res.status(400).json({ error: 'Invalid retailer ID.' });
+      return;
+    }
+    const body = req.body ?? {};
+    const creditLimitPaise =
+      body.creditLimitPaise !== undefined
+        ? Number(body.creditLimitPaise)
+        : body.creditLimitRupees !== undefined
+          ? Math.round(Number(body.creditLimitRupees) * 100)
+          : undefined;
+    const aliases = Array.isArray(body.aliases)
+      ? body.aliases.filter((a: unknown): a is string => typeof a === 'string')
+      : typeof body.aliases === 'string'
+        ? body.aliases
+            .split(',')
+            .map((s: string) => s.trim())
+            .filter(Boolean)
+        : undefined;
+
+    const result = service.updateRetailer(retailerId, {
+      name: typeof body.name === 'string' ? body.name : undefined,
+      stateCode: typeof body.stateCode === 'string' ? body.stateCode : undefined,
+      creditLimitPaise,
+      upiVpa: typeof body.upiVpa === 'string' ? body.upiVpa : undefined,
+      email: typeof body.email === 'string' ? body.email : undefined,
+      aliases,
+    });
+    if (!result.ok || !result.retailer) {
+      res.status(result.httpStatus).json({ error: result.error });
+      return;
+    }
+    const balancePaise = service.store.getBalancePaise(result.retailer.retailerId);
+    res.json({
+      retailer: {
+        ...result.retailer,
+        balancePaise,
+        availableCreditPaise: result.retailer.creditLimitPaise - balancePaise,
+      },
+    });
+  });
+
+  app.delete('/api/retailers/:retailerId', (req, res) => {
+    const retailerId = req.params.retailerId;
+    if (!/^[A-Za-z0-9_-]{2,24}$/.test(retailerId)) {
+      res.status(400).json({ error: 'Invalid retailer ID.' });
+      return;
+    }
+    const result = service.removeRetailer(retailerId);
+    if (!result.ok) {
+      res.status(result.httpStatus).json({ error: result.error });
+      return;
+    }
+    res.json({ ok: true, retailerId, removedName: result.removedName });
   });
 
   // Supervisor auth endpoints
