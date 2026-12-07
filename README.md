@@ -45,4 +45,3 @@ npm run lint    # TypeScript type-check
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Mermaid diagram, Cloud Run + Gemini Live stack, trust boundaries, and end-to-end flows.
 - [`docs/VALIDATION.md`](docs/VALIDATION.md) — Trade-unit, GST, parser flag, and partial-damage policy tables.
 - [`docs/NOISY_SPEECH_TESTING.md`](docs/NOISY_SPEECH_TESTING.md) — Measured test & simulator results and acoustic recording guide.
-- [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) — 90–120s demo shot list and slide-ready jury pitch update.
