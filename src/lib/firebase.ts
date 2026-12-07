@@ -25,9 +25,6 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
-for (const scope of SCOPES) {
-  googleProvider.addScope(scope);
-}
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // Strictly in-memory Gmail OAuth access token cache (never localStorage or sessionStorage)

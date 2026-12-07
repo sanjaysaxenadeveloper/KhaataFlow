@@ -3,7 +3,6 @@ import { signInWithPopup, signOut, type User } from 'firebase/auth';
 import { Loader2, LogOut } from 'lucide-react';
 import {
   auth,
-  captureGmailTokenFromResult,
   clearGmailAccessToken,
   createUserShopAccount,
   fetchUserShopAccount,
@@ -77,7 +76,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     setBusy(true);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
-      captureGmailTokenFromResult(cred);
       const existing = await fetchUserShopAccount(cred.user.uid);
       if (existing) {
         onAccountReady(existing);
@@ -115,7 +113,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       let activeUser = signedInUser;
       if (!activeUser) {
         const cred = await signInWithPopup(auth, googleProvider);
-        captureGmailTokenFromResult(cred);
         activeUser = cred.user;
       }
 
